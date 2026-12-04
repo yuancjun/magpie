@@ -2562,6 +2562,13 @@ page shows it only on the row's hover and places the menu in `<body>`
 from it again, so with the "…" hidden the menu went to the top-left
 corner (`TestChatPageMenuClasses`, `chat-page-history-menu.test.cjs`).
 
+- Address: `/deepseek-chat` is one of the gateway's client routes (`ClientPath`),
+  so `magpie web`'s port answers it too, through `onePort`, and the Gateway
+  page's card opens the page at the address the page was opened at (its own,
+  or `MAGPIE_PUBLIC_URL`'s when that is set). Through the page port its
+  requests are the page port's, judged as another machine's
+  (`FromPagePort`): the files are keyless while shared, and each call needs a
+  gateway key typed into the page, as from another computer.
 - Files: the page's own files (GET and HEAD) are the only keyless routes,
   in `readOnlyRoutes` and, while shared, `lanGuard`'s `chatPageOpen`, the
   same bytes for everyone like the key page. A strict CSP keeps it to its

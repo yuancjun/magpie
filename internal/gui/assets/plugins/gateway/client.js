@@ -317,7 +317,14 @@ function renderGateway() {
   const fix = gatewayFixButton(g, older);
   if (g.running && !older && !g.paused) {
     const chat = el("button", "text action gw-chat", t("Chat page"));
-    const url = (web && g.publicURL || g.url) + "/deepseek-chat/";
+    // The page's own address when a browser opened it: its port hands the
+    // chat page to the gateway too (gateway.ClientPath, onePort), and it is
+    // the one address this browser is known to reach — the gateway's port
+    // is another computer's loopback there, and a proxy, a forward or a
+    // container's published page may be the only way in. MAGPIE_PUBLIC_URL
+    // is still what other machines are given, and the app's own window
+    // reads the gateway's address, its page served over no port.
+    const url = (web ? g.publicURL || location.origin : g.url) + "/deepseek-chat/";
     chat.onclick = () => api("open", { url }).catch(statusErr);
     // the two together, so a narrow card wraps them as one
     const acts = el("span", "gw-acts");

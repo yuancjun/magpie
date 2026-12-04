@@ -53,6 +53,22 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     }
   }
 
+  test(`${engine}: in the browser GUI, the chat page opens at the address the page was opened at`, async (t) => {
+    const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
+    const page = await (await browser.newContext({ viewport: { width: 1100, height: 800 }, reducedMotion: "reduce" })).newPage();
+    t.after(() => browser.close());
+    page.setDefaultTimeout(6000);
+    // a page another machine or a proxy opened, and no MAGPIE_PUBLIC_URL: the
+    // gateway's own 127.0.0.1 is not this browser's (magpie web's port hands
+    // /deepseek-chat to the gateway, so this page's address answers it)
+    await page.route("**/*", fixture("en", "light", [], { web: true }));
+    await page.addInitScript(() => { window.__opened = []; window.open = (u) => { window.__opened.push(u); return null; }; });
+    await page.goto("http://magpie.test/?view=gateway");
+    await page.locator("#gateway .gw-chat").click();
+    await page.waitForFunction(() => window.__opened.length > 0);
+    assert.deepEqual(await page.evaluate(() => window.__opened), ["http://magpie.test/deepseek-chat/"]);
+  });
+
   test(`${engine}: in the browser GUI, shared, the chat page opens at the shared address`, async (t) => {
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
     const page = await (await browser.newContext({ viewport: { width: 1100, height: 800 }, reducedMotion: "reduce" })).newPage();
