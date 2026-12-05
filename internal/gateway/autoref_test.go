@@ -2,6 +2,9 @@ package gateway
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -10,6 +13,17 @@ import (
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/provider"
 )
+
+// namingVendor answers with the model its request named, as vendors do
+// (deepseek-v4.1-flash), so the reply's model is the vendor's own text.
+type namingVendor struct{}
+
+func (v *namingVendor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	w.Header().Set("Content-Type", "application/json")
+	io.WriteString(w, fmt.Sprintf(`{"id":"x","model":%q,`+
+		`"choices":[{"index":0,"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}]}`, modelOf(body)))
+}
 
 // A group magpie found is listed as auto/<model> (ZeroClover on X), and
 // served by that id and by its old group/auto-<slug> alike: one group, one
@@ -84,6 +98,34 @@ func TestKeyHeldToAFoundGroupByEitherID(t *testing.T) {
 			if code := post(model); code != want {
 				t.Errorf("a key held to %v asking for %s: %d, want %d", held, model, code, want)
 			}
+		}
+	}
+}
+
+// A reply names the model as the agent asked for it, also where a found
+// group's two ids differ: auto/<model>, the id /v1/models lists, goes on
+// inside magpie as group/auto-<slug>, and the reply still says auto/<model>.
+// An agent compares the two and warns when they differ, and its usage
+// record puts the group in a bucket of its own by the old slug.
+func TestFoundGroupReplyNamesTheAskedID(t *testing.T) {
+	fresh(t)
+	serveOn(t, "a", "ka", []string{"glm-5.3"}, &namingVendor{})
+	serveOn(t, "b", "kb", []string{"glm-5.3"}, &namingVendor{})
+	s := New()
+
+	for _, model := range []string{"auto/glm-5.3", "group/auto-glm-5-3"} {
+		code, body := postAs(t, s, "", `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`)
+		if code != 200 {
+			t.Fatalf("%s: %d %s", model, code, body)
+		}
+		var reply struct {
+			Model string `json:"model"`
+		}
+		if err := json.Unmarshal([]byte(body), &reply); err != nil {
+			t.Fatal(err)
+		}
+		if reply.Model != model {
+			t.Errorf("asked %s, the reply says %q", model, reply.Model)
 		}
 	}
 }

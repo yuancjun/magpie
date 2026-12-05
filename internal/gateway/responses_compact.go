@@ -50,12 +50,15 @@ func (s *Server) responsesCompact(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	body, _, err := requestModel(body)
+	body, _, wrote, err := requestModel(body)
 	if err != nil {
 		writeError(w, provider.Responses, 400, err.Error())
 		return
 	}
+	// the model as the agent wrote it, for a reply that names one
+	// (withAskedRef)
 	r = r.WithContext(context.WithValue(r.Context(), unaryCompactKey{}, true))
+	r = withAskedRef(r, wrote)
 	s.serveAgent(w, r, provider.Responses, body)
 }
 
