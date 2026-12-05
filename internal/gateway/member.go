@@ -10,10 +10,13 @@ package gateway
 // except one to a caller the gateway is shared with (routingUntold).
 // The body's model is the one the agent asked for whenever the request
 // went out under another name — a group's member, an alias, a fallback,
-// a provider/model id, a name the user gave the model upstream — since
-// agents compare it with what they asked and warn when it differs
-// (issennknight on Discord: deepseek-v4.1-flash served as
-// deepseek-v4.1-flash-1017). One of magpie's own aliases for Claude
+// a provider/model id, a name the user gave the model upstream, a found
+// group asked as auto/<model> and routed as group/auto-<slug> (askedRefOf
+// keeps the one the agent wrote) — since agents compare it with what they
+// asked and warn when it differs (issennknight on Discord:
+// deepseek-v4.1-flash served as deepseek-v4.1-flash-1017; the model list's
+// auto/deepseek-v4.1-flash answered as group/auto-deepseek-v4-1-flash). One
+// of magpie's own aliases for Claude
 // Desktop or Science (magpieAliasAsked) is not among these: it names the
 // model only to Desktop and its Code tab, and a reply that carried it put
 // magpie's deployment name in the agent's usage records, where ccusage
@@ -106,6 +109,27 @@ func replyNamingOf(r *http.Request) replyNaming {
 	return nameAsked
 }
 
+// askedRefKey carries the model as the agent wrote it, where the body's
+// model is magpie's id for it: a found group asked as auto/<model> goes
+// on as group/auto-<slug>, and the reply still names the one asked for
+// (/v1/models lists it by, and an agent compares the two).
+type askedRefKey struct{}
+
+// withAskedRef is r with the model as the agent wrote it (requestModel's
+// asked), the name its reply says.
+func withAskedRef(r *http.Request, asked string) *http.Request {
+	if asked == "" {
+		return r
+	}
+	return r.WithContext(context.WithValue(r.Context(), askedRefKey{}, asked))
+}
+
+// askedRefOf is the model r's agent wrote, "" where the route kept none
+// (a request magpie makes itself, or a model named outside the body).
+func askedRefOf(r *http.Request) string {
+	asked, _ := r.Context().Value(askedRefKey{}).(string)
+	return asked
+}
 // withMemberNames wraps w in a memberWriter, which the tries tell their
 // member (noteMember), for a reply from protocol from to a request that
 // asked for model asked. The func returned writes what it holds, once

@@ -2621,7 +2621,7 @@ func (s *Server) countTokens(w http.ResponseWriter, r *http.Request) {
 	body = heicAsJPEG(provider.Anthropic, stdBase64Body(provider.Anthropic, body))
 	var err error
 	var model string
-	body, model, err = requestModel(body)
+	body, model, _, err = requestModel(body)
 	if err != nil {
 		writeError(w, provider.Anthropic, 400, err.Error())
 		return
@@ -2858,12 +2858,15 @@ func (s *Server) handle(from provider.Protocol) http.HandlerFunc {
 			return
 		}
 		var err error
-		var model string
-		body, model, err = requestModel(body)
+		var model, wrote string
+		body, model, wrote, err = requestModel(body)
 		if err != nil {
 			writeError(w, from, 400, err.Error())
 			return
 		}
+		// the reply names the model as the agent wrote it, which a found
+		// group's canonical id is not (withAskedRef)
+		r = withAskedRef(r, wrote)
 		noteAsked(r.Context(), model)
 		// service_tier "fast", Codex's older word for its Fast, in the
 		// word Codex sends it in (fastTier, Archivemylife on X)
@@ -3005,11 +3008,15 @@ func (s *Server) gemini(w http.ResponseWriter, r *http.Request) {
 		writeError(w, provider.Gemini, 400, err.Error())
 		return
 	}
+	wrote := model
 	model, err = validateModel(model)
 	if err != nil {
 		writeError(w, provider.Gemini, 400, err.Error())
 		return
 	}
+	// the reply names the model as the agent wrote it, which a found
+	// group's canonical id is not (withAskedRef)
+	r = withAskedRef(r, askedModel(wrote, model))
 	noteAsked(r.Context(), model)
 	var stream bool
 	switch method {
@@ -3107,6 +3114,14 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	maskDone, sentWhole := false, false
 	unmask := func() {}
 	askedFor := modelOf(body) // as it reaches serve, which an error in its stream names (keptAlive)
+	// the name the reply says: the model as the agent wrote it, where the
+	// body's is magpie's id for it. A found group asked as auto/<model>
+	// reached here as group/auto-<slug>, and the reply says the name the
+	// agent's own model list gave it (/v1/models lists that one).
+	replyAs := askedFor
+	if wrote := askedRefOf(r); wrote != "" {
+		replyAs = wrote
+	}
 	// the reply's model the one asked for when it went out under another
 	// name, or the member that answered, when asked for (#822). Both
 	// writers hold a whole body until the handler is done, the namer
@@ -3114,7 +3129,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	// writes what it holds. The other way round it wrote nothing, and the
 	// values came back after it, into a buffer no one wrote: a 200 with
 	// an empty body whenever a value was masked (#4129)
-	w, r, named := withMemberNames(w, r, from, askedFor)
+	w, r, named := withMemberNames(w, r, from, replyAs)
 	defer func() {
 		unmask()
 		named()
@@ -4315,7 +4330,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		unlisted, unlistedW = nil, nil
 	}
 	// what the tries' held streams sent the agent ahead of a reply (#751)
-	kept := &keptAlive{proto: from, model: askedFor, told: start, whole: wantsWhole(r.Context()), clientEnd: clientEnd(r.Header, start)}
+	kept := &keptAlive{proto: from, model: replyAs, told: start, whole: wantsWhole(r.Context()), clientEnd: clientEnd(r.Header, start)}
 	if k := handedOnOf(r); k != nil && !kept.whole {
 		// Codex's own sign-in waited for first, with Codex kept alive
 		kept = k
@@ -12181,22 +12196,39 @@ func unflat(id string) string {
 }
 
 // requestModel checks the envelope without restricting vendor-specific fields.
-// Only a model with surrounding whitespace needs its body rewritten.
-func requestModel(body []byte) ([]byte, string, error) {
+// Only a model with surrounding whitespace needs its body rewritten. asked is
+// the model as the agent wrote it (askedModel): the name the reply says, where
+// a found group asked as auto/<model> goes on as group/auto-<slug>.
+func requestModel(body []byte) (out []byte, model, asked string, err error) {
 	var q struct {
 		Model string `json:"model"`
 	}
 	if err := decodeRequest(body, &q); err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
-	model, err := validateModel(q.Model)
+	model, err = validateModel(q.Model)
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
+	asked = askedModel(q.Model, model)
 	if model != q.Model {
 		body = withModel(body, model)
 	}
-	return body, model, nil
+	return body, model, asked, nil
+}
+
+// askedModel is the model as the agent wrote it, which its reply says (#822):
+// magpie's spelling of the id, but for a found group's two — Claude Code's
+// dashed Claude id is magpie's dotted one, as every reply named it before a
+// found group had two ids — while auto/<model> stays the agent's own, the id
+// /v1/models lists it by, not the group/auto-<slug> key limits, routing and
+// usage rows know it by. wrote is the model the request's body named.
+func askedModel(wrote, canonical string) string {
+	wrote = strings.TrimSpace(wrote)
+	if _, ok := provider.ClaudeUndashed(wrote); ok {
+		return canonical
+	}
+	return unflat(wrote)
 }
 
 func modelOf(body []byte) string {

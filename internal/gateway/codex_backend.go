@@ -112,8 +112,8 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 		s.alphaSearchBody(w, r, body)
 		return
 	case r.Method == http.MethodPost && (rest == "/responses" || rest == "/responses/compact"):
-		var model string
-		body, model, err = requestModel(body)
+		var model, wrote string
+		body, model, wrote, err = requestModel(body)
 		if err != nil {
 			writeError(w, provider.Responses, 400, err.Error())
 			return
@@ -121,6 +121,9 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 		// the route that shows it while it is held before routing names
 		// it, as handle's and gemini's do (Jason on Discord: a held Codex
 		// turn showed as no model, "magpie · 0 on")
+		// the reply names the model as Codex wrote it, which a found
+		// group's canonical id is not (withAskedRef)
+		r = withAskedRef(r, wrote)
 		noteAsked(r.Context(), model)
 		// normalize Codex's "fast" word before the configured tier override,
 		// as /v1/responses does (gateway.go)
