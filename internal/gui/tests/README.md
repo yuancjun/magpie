@@ -1962,6 +1962,8 @@ stays) and Pick all; the Add sends the models picked. No click moves the
 page, nothing has a left-border accent, and every string has its Chinese.
 The API is faked.
 
+`provider-add-models-tall.test.cjs` is the same list with a relay's long, mixed one (bao on X): 45 chat models with the embedding and rerank rows under them. The chips box kept its own height rather than being squeezed to 2px by the scrolling flex column it sat in, so the text models are in sight and the list scrolls as one; a chip's right-click has Test this model and Copy model ID, and the test posts provider/test with the form typed and `new`, no id, then says how it answered on the chip and in the status line. English and Chinese, Chromium and WebKit. The API is faked.
+
 `whats-new.test.cjs` shows what changed after an update (a Discord user:
 to see whether their issue was fixed): after an upgrade the window opens a
 dialog with every release's notes since the version last run, newest first,

@@ -4590,7 +4590,17 @@ body:not(.side-nav) #addSheet > .row-head.stuck::before { opacity: 1; box-shadow
 .detect-out .detect-say.err { color: var(--red); }
 .detect-row .detect-each { flex: none; }
 .add-models .detect-row input { flex: 1; min-width: 0; }
+/* The list scrolled inside itself as one box, and the chips box inside it
+   was a scrolling box of its own (.models is a column of them, .mchips has
+   overflow-y): a flex item that scrolls has min-height 0, so once the ids
+   went past the 260px the box holding them was squeezed to nothing — 2px
+   under a relay's 45 models — and every model of it, the text ones first,
+   was out of sight. Show the other n added chips to a box still 2px tall.
+   Each row keeps its own height now, and the box the ids are in is held to
+   the room left rather than the whole of it: the list scrolls as one. */
 .add-models-list { max-height: 260px; overflow-y: auto; }
+.add-models-list > * { flex: none; }
+.add-models-list > .mchips { max-height: none; overflow-y: visible; }
 .add-models-list .hint.err { color: var(--red); }
 /* an embedding or rerank kind under Fetch models: its ids, and the path
    they are asked on (solider1394 on X) */
