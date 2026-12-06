@@ -3751,10 +3751,31 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 			rw.WriteHeader(http.StatusNoContent)
 			return
 		case "test":
-			p, err := provider.Find(in.ID)
-			if err != nil {
-				fail(rw, err)
-				return
+			// A provider still being added has no id yet, and only a model of it
+			// can be tried: the form as it stands, asked and nothing saved, as
+			// its Fetch models asks the vendor (#578). The add form had no way
+			// to try one model, so a model of a relay whose list is long could
+			// only be tested after the provider was saved and its editor opened
+			// again (bao on X).
+			var p *provider.Provider
+			fresh := in.ID == "" && req.New && len(req.Test) > 0
+			if fresh {
+				// the preset's own defaults, as its Fetch models takes them: a
+				// vendor added from the sheet is asked where its preset says
+				var base provider.Provider
+				if pr, err := provider.FromPreset(in.Preset); err == nil {
+					base = pr
+				}
+				base.Name, base.Preset = cmp.Or(strings.TrimSpace(in.Name), base.Name, "the vendor"), in.Preset
+				q := withCerts(typed(base, in, req.Proxy, req.InsecureTLS, req.HTTP1), nil, req.ClientCert, req.ClientKey, req.ServerCA, req.ServerPin, req.Resolve, req.Addresses)
+				p = &q
+			} else {
+				found, err := provider.Find(in.ID)
+				if err != nil {
+					fail(rw, err)
+					return
+				}
+				p = found
 			}
 			// the account or key the test is pinned to (provider.TestOn;
 			// tmr11235 on X: "Test on account…" was posted but never read)
@@ -3767,7 +3788,7 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 				defer testRuns.Delete(req.Run)
 			}
 			saved := *p
-			if req.Typed {
+			if req.Typed && !fresh {
 				q := withCerts(typed(*p, in, req.Proxy, req.InsecureTLS, req.HTTP1), p, req.ClientCert, req.ClientKey, req.ServerCA, req.ServerPin, req.Resolve, req.Addresses)
 				p = &q
 			}

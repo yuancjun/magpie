@@ -11343,6 +11343,34 @@ function addFormModels(ex) {
   const chips = el("div", "mchips");
   const acts = el("div", "detect-acts");
   const sync = () => { ex.value = draft.extra.join(", "); };
+  // How each model answered its own test, by id (the editor's modelTests,
+  // which a provider saved keeps). A chip's dot and its words are them,
+  // and a test that hasn't come back is waiting.
+  const tested = {};
+  const dot = (c, id) => {
+    const x = tested[id];
+    if (!(id in tested)) return;
+    c.append(el("span", "tdot " + (!x ? "wait" : x.queued ? "queued" : x.ok ? "ok" : "bad")));
+    const via = x?.protocol ? apiLabel(x.protocol) : "";
+    c.title = !x ? t("Testing…") : x.queued ? queuedSaid(x) : x.ok ? (via ? t("Answered via {api} in {took}", { api: via, took: ledTook(x.ms) }) : t("Answered in {took}", { took: ledTook(x.ms) })) : (via ? via + " · " : "") + testSaid(x);
+  };
+  // testOne asks the model alone, with the form as it stands and nothing
+  // saved, as its Fetch models asks the vendor (#578): a relay whose list
+  // is long could only try a model after the provider was added and its
+  // editor opened again (bao on X: 添加供应商时不能测试单个模型).
+  const testOne = async (id) => {
+    tested[id] = null;
+    draw();
+    try {
+      const r = await api("provider/test", { ...asTyped(), new: true, preset: draft.preset || "", name: draft.name || "", test: [id] });
+      tested[id] = r.results[0];
+      const x = tested[id], model = id, error = testSaid(x);
+      const via = x.protocol ? apiLabel(x.protocol) : "", took = ledTook(x.ms);
+      status((x.queued ? model + ": " + queuedSaid(x) : x.ok ? (via ? t("{model} answered via {api} in {took}", { model, api: via, took }) : t("{model} answered in {took}", { model, took }))
+        : via ? t("{model} didn't answer via {api}: {error}", { model, api: via, error }) : t("{model} didn't answer: {error}", { model, error })), x.queued ? "" : x.ok ? "ok" : "err");
+    } catch (e) { delete tested[id]; statusErr(e); }
+    draw();
+  };
   const draw = () => {
     if (!listed.length) return;
     chips.replaceChildren();
@@ -11360,6 +11388,17 @@ function addFormModels(ex) {
       if (tell) c.append(tell);
       if (m.name) c.title = m.id;
       c.dataset.model = m.id;
+      // a chip's right-click tries that model alone, as a saved provider's
+      // does (#578): a click picks, a right-click tests
+      c.oncontextmenu = (e) => {
+        e.preventDefault();
+        const again = agentMenu?.anchor === c;
+        closeAgentMenu();
+        if (again) return;
+        openRowMenu(c, [{ name: "Test this model", icon: PLAY_ICON, run: () => testOne(m.id) },
+          { name: "Copy model ID", icon: COPY_ICON, tip: m.id, run: () => copy(m.id, m.id, null, t("Model ID {model} copied", { model: m.id })) }], { x: e.clientX, y: e.clientY });
+      };
+      dot(c, m.id);
       c.onclick = (e) => { e.preventDefault(); draft.extra = on ? draft.extra.filter((x) => x !== m.id) : [...draft.extra, m.id]; sync(); draw(); };
       chips.append(c);
       shown++;
