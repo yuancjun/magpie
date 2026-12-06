@@ -23033,18 +23033,10 @@ async function show(v) {
   return true;
 }
 
-// The tab, and the provider open in it, are kept in the address so a
-// reload comes back to them.
-function syncURL() {
-  if (mode !== "window") return;
-  const q = new URLSearchParams(location.search);
-  if (view === "agents") q.delete("view"); else q.set("view", view);
-  if (view === "providers" && typeof editing === "string") q.set("edit", editing); else q.delete("edit");
-  if (view === "settings") q.set("tab", setShown); else q.delete("tab");
-  q.delete("q"); // Plugins' q is looked for once (start.js)
-  const s = q.size ? "?" + q : location.pathname;
-  if (s !== location.search) history.replaceState(null, "", s);
-}
+// The tab, the provider open in it and, in a browser, the page's own entry
+// of the browser's history: webhistory.js, imported below, which the core
+// keeps no room for (core_budget_test.go)
+function syncURL() { window.urlSync?.(); }
 if (mode === "window") for (const b of $("#nav").querySelectorAll("button[data-view]")) {
   // beside the sidebar the selection goes as the finger comes down, as the
   // sub-rows' does; let go off the row, or the page kept (a draft not
@@ -23222,6 +23214,8 @@ function renderBack() {
 }
 // its click, the mouse's Back and Forward buttons and their keys
 mode == "window" && import("./backforward.js");
+// the address, and in a browser the page's own entries of its history
+mode == "window" && import("./webhistory.js");
 // openSettingsAt: Settings at a row, in sight and lit; e is the click
 async function openSettingsAt(e, tab, row) {
   const go = scrollOnPurpose(e, 3000);

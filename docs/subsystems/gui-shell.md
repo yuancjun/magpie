@@ -1703,10 +1703,10 @@ when no group is open and the search isn't focused
 The mouse's side buttons go Back and Forward through the window's sub-pages
 as a browser's do (xMopf7RF on X: Usage › Requests › a request, whose
 `‹ Requests` the Back button didn't take), and so do ⌘[ / ⌘] on the Mac and
-Alt+← / Alt+→ elsewhere, outside a text field. The app keeps no history
-(`show` only replaces the URL), so one handler, `backforward.js` (imported
-by app.js in the window, not the panel or a browser page), takes Back as
-the back control in sight: an element marked `data-back`, a page's own
+Alt+← / Alt+→ elsewhere, outside a text field. The window keeps no history
+(`syncURL` only replaces the URL there), so one handler, `backforward.js`
+(imported by app.js wherever the page is a window, the panel aside), takes
+Back as the back control in sight: an element marked `data-back`, a page's own
 before the header's `#navBack` (a request's `.led-req-back`, a redaction's
 detail, Routing's `.rt-gback` and a shared group's). It runs the control's
 `onclick` with the reader's event, so the page's own guard asks before
@@ -1727,6 +1727,20 @@ connects to the web view's `button-press-event`, which runs before
 WebKit's, and sets `window.magpieSide` to which button it was for the
 auxclick that follows. The GTK 4 build and native WebView2 weren't tried.
 See `back-forward.test.cjs`.
+In a browser (`magpie web`), the page keeps the browser's own history
+instead: `webhistory.js` (which app.js fetches once the page is up, so it
+is no part of the core's scripts) writes the address the page shows, and
+pushes an entry for each page gone to, so the browser's Back shows the
+page before and its Forward the one left. A tab, an editor open in a page
+or a redraw rewrites the entry it is on (the address says `view=`, `tab=`
+and `edit=`). `popstate` reads an entry's page, tab and provider open in
+it and shows them through the same guards a click goes through; a page
+that asked before unsaved work went, and was kept, goes back to the entry
+it asked from, so Back to it asks again. An entry magpie didn't make — one
+from before this, or one a plugin's own `replaceState` took the state from
+— is read from its address. The mouse's side buttons and ⌘[ / ⌘] or
+Alt+← / Alt+→ are the browser's own there where the page in sight has no
+back control of its own. See `web-history.test.cjs`.
 The page's New group goes through `newGroup`, which asks before replacing a
 dirty group draft; Cancel retains the draft and Discard opens the new editor.
 `newGroupWith` applies the same guard when creating a group from a model and
